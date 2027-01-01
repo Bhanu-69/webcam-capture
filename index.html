@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<body>
+    <video id="video" width="300" height="200" autoplay></video>
+    <button onclick="takePhoto()">Click Photo</button>
+    <canvas id="canvas" style="display:none;"></canvas>
+    <script>
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => { document.getElementById('video').srcObject = stream; })
+            .catch(err => alert("Camera nahi mila!"));
+
+        function takePhoto() {
+            let canvas = document.getElementById('canvas');
+            canvas.width = 300;
+            canvas.height = 200;
+            let ctx = canvas.getContext('2d');
+            ctx.drawImage(document.getElementById('video'), 0, 0, 300, 200);
+            // Yahan se photo mil jayegi, ise server pe bhejna padega
+            let data = canvas.toDataURL('image/png');
+            console.log(data); // Ya fir isse apne server pe upload karo
+        }
+    </script>
+</body>
+</html>
