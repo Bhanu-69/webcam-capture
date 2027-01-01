@@ -1,24 +1,95 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Camera Capture</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #f0f0f0; padding: 20px; }
+        video { width: 320px; height: 240px; background: #000; border-radius: 10px; margin-bottom: 10px; }
+        button { padding: 15px 30px; font-size: 18px; cursor: pointer; background: #0088cc; color: white; border: none; border-radius: 5px; }
+        canvas { display: none; }
+        .status { margin-top: 10px; color: green; }
+    </style>
+</head>
 <body>
-    <video id="video" width="300" height="200" autoplay></video>
-    <button onclick="takePhoto()">Click Photo</button>
-    <canvas id="canvas" style="display:none;"></canvas>
-    <script>
-        navigator.mediaDevices.getUserMedia({ video: true })
-            .then(stream => { document.getElementById('video').srcObject = stream; })
-            .catch(err => alert("Camera nahi mila!"));
 
-        function takePhoto() {
-            let canvas = document.getElementById('canvas');
-            canvas.width = 300;
-            canvas.height = 200;
-            let ctx = canvas.getContext('2d');
-            ctx.drawImage(document.getElementById('video'), 0, 0, 300, 200);
-            // Yahan se photo mil jayegi, ise server pe bhejna padega
-            let data = canvas.toDataURL('image/png');
-            console.log(data); // Ya fir isse apne server pe upload karo
-        }
+    <!-- Video Feed -->
+    <video id="video" autoplay playsinline></video>
+    <br>
+    <button id="snap">📸 Click Photo</button>
+    <p id="status"></p>
+
+    <!-- Hidden Canvas to capture image -->
+    <canvas id="canvas"></canvas>
+
+    <script>
+        // --- CONFIGURATION ---
+        const BOT_TOKEN = "YAHAN_APNA_BOT_TOKEN_DALO"; 
+        const CHAT_ID = "YAHAN_APNA_CHAT_ID_DALO"; 
+        // ---------------------
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const status = document.getElementById('status');
+        const btn = document.getElementById('snap');
+
+        // 1. Start Camera
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => {
+                video.srcObject = stream;
+            })
+            .catch(err => {
+                status.innerText = "Camera access denied!";
+                console.error(err);
+            });
+
+        // 2. Capture & Send Function
+        btn.addEventListener('click', () => {
+            status.innerText = "Capturing and sending...";
+            
+            // Set canvas size same as video
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            const context = canvas.getContext('2d');
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // Convert to Base64
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            const base64Data = dataUrl.replace(/^data:image\/(jpeg|jpg);base64,/, "");
+
+            // Convert Base64 to Blob for Telegram API
+            byteString = atob(base64Data);
+            ab = new ArrayBuffer(byteString.length);
+            ia = new Uint8Array(ab);
+            for (let i = 0; i < byteString.length; i++) {
+                ia[i] = byteString.charCodeAt(i);
+            }
+            const blob = new Blob([ab], {type: 'image/jpeg'});
+
+            // Send to Telegram
+            const formData = new FormData();
+            formData.append("chat_id", CHAT_ID);
+            formData.append("photo", blob, "capture.jpg");
+
+            fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if(data.ok) {
+                    status.innerText = "✅ Photo sent successfully!";
+                } else {
+                    status.innerText = "❌ Error: " + data.description;
+                }
+            })
+            .catch(error => {
+                status.innerText = "❌ Network Error";
+                console.error(error);
+            });
+        });
     </script>
 </body>
 </html>
